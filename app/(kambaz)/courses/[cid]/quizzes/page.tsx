@@ -22,12 +22,20 @@ export default async function QuizDevelopmentEntryPage({
         <p className="mt-2 text-neutral-600">
           Mock quiz used to verify D&apos;s student attempt workflow.
         </p>
-        <Link
-          href={`/courses/${cid}/quizzes/QZ101/take`}
-          className="mt-4 inline-block rounded bg-red-600 px-4 py-2 font-medium text-white no-underline"
-        >
-          Take Quiz
-        </Link>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href={`/courses/${cid}/quizzes/QZ101/take`}
+            className="inline-block rounded bg-red-600 px-4 py-2 font-medium text-white no-underline"
+          >
+            Take Quiz
+          </Link>
+          <Link
+            href={`/courses/${cid}/quizzes/QZ101/preview`}
+            className="inline-block rounded border border-red-600 px-4 py-2 font-medium text-red-700 no-underline"
+          >
+            Preview Quiz
+          </Link>
+        </div>
       </article>
     </section>
   );

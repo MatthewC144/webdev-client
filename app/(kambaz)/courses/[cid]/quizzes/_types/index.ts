@@ -3,8 +3,6 @@ export type QuizQuestionType =
   | "TRUE_FALSE"
   | "FILL_IN_BLANK";
 
-export type QuizRunnerMode = "student" | "preview";
-
 export type QuizRunnerQuiz = {
   _id: string;
   courseId: string;

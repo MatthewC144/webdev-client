@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import QuestionRenderer from "./QuestionRenderer";
 import { createAttemptService } from "../_services/attempts";
@@ -7,7 +8,6 @@ import { useAccountContext } from "../../../../account/AccountContext";
 import type {
   AttemptAnswer,
   QuizAttempt,
-  QuizRunnerMode,
   QuizTakePayload,
 } from "../_types";
 
@@ -18,6 +18,20 @@ type RunnerState = {
   error: string | null;
 };
 
+type QuizRunnerProps =
+  | {
+      courseId: string;
+      quizId: string;
+      mode: "student";
+      editQuestionsHref?: never;
+    }
+  | {
+      courseId: string;
+      quizId: string;
+      mode: "preview";
+      editQuestionsHref: string;
+    };
+
 const initialState: RunnerState = {
   payload: null,
   latestAttempt: null,
@@ -25,15 +39,8 @@ const initialState: RunnerState = {
   error: null,
 };
 
-export default function QuizRunner({
-  courseId,
-  quizId,
-  mode = "student",
-}: {
-  courseId: string;
-  quizId: string;
-  mode?: QuizRunnerMode;
-}) {
+export default function QuizRunner(props: QuizRunnerProps) {
+  const { courseId, quizId, mode } = props;
   const { currentUser } = useAccountContext();
   const attemptService = useMemo(
     () => (currentUser ? createAttemptService(currentUser._id) : null),
@@ -167,6 +174,12 @@ export default function QuizRunner({
     }
   };
 
+  const restartPreview = () => {
+    setAnswers({});
+    setResult(null);
+    setActionError(null);
+  };
+
   if (!currentUser) {
     return (
       <div className="rounded border border-yellow-300 bg-yellow-50 p-4 text-yellow-900">
@@ -218,7 +231,11 @@ export default function QuizRunner({
         <div className="mt-3 flex flex-wrap gap-4 text-sm text-neutral-700">
           <span>{questions.length} questions</span>
           <span>{quiz.timeLimitMinutes ?? "No"} minute limit</span>
-          <span>{eligibility.attemptsRemaining} attempts remaining</span>
+          {mode === "student" ? (
+            <span>{eligibility.attemptsRemaining} attempts remaining</span>
+          ) : (
+            <span>Preview submissions are not saved</span>
+          )}
           {activeAttempt && <span>Attempt {activeAttempt.attemptNumber} in progress</span>}
         </div>
       </header>
@@ -292,7 +309,9 @@ export default function QuizRunner({
 
       {result && (
         <div className="rounded border border-neutral-300 bg-white p-5 shadow-sm">
-          <h2 className="text-2xl font-bold">Quiz Result</h2>
+          <h2 className="text-2xl font-bold">
+            {mode === "preview" ? "Preview Result" : "Quiz Result"}
+          </h2>
           <p className="mt-2 text-lg">
             Score: <strong>{result.score}</strong> / {result.possiblePoints}
           </p>
@@ -322,6 +341,23 @@ export default function QuizRunner({
           )}
           {mode === "student" && !eligibility.canStart && eligibility.reason && (
             <p className="mt-4 text-sm text-red-700">{eligibility.reason}</p>
+          )}
+          {mode === "preview" && (
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={restartPreview}
+                className="rounded border border-red-600 px-4 py-2 font-medium text-red-700"
+              >
+                Preview Again
+              </button>
+              <Link
+                href={props.editQuestionsHref}
+                className="rounded bg-red-600 px-4 py-2 font-medium text-white no-underline"
+              >
+                Edit Quiz
+              </Link>
+            </div>
           )}
         </div>
       )}
