@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QuestionRenderer from "./QuestionRenderer";
+import useQuizTimer, { formatQuizTime } from "../_hooks/useQuizTimer";
 import { createAttemptService } from "../_services/attempts";
 import { useAccountContext } from "../../../../account/AccountContext";
 import type {
@@ -32,6 +33,8 @@ type QuizRunnerProps =
       editQuestionsHref: string;
     };
 
+type SubmissionReason = "manual" | "time-expired";
+
 const initialState: RunnerState = {
   payload: null,
   latestAttempt: null,
@@ -52,6 +55,11 @@ export default function QuizRunner(props: QuizRunnerProps) {
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [submissionNotice, setSubmissionNotice] = useState<string | null>(null);
+  const [previewStartedAt, setPreviewStartedAt] = useState(() =>
+    new Date().toISOString(),
+  );
+  const submissionInFlight = useRef(false);
 
   useEffect(() => {
     if (!attemptService) return;
@@ -122,6 +130,7 @@ export default function QuizRunner(props: QuizRunnerProps) {
   const start = async () => {
     if (!attemptService) return;
     setActionError(null);
+    setSubmissionNotice(null);
 
     try {
       const attempt = await attemptService.startAttempt({ courseId, quizId });
@@ -139,8 +148,16 @@ export default function QuizRunner(props: QuizRunnerProps) {
     }
   };
 
-  const submit = async () => {
-    if (!runnerState.payload || !attemptService) return;
+  const submit = useCallback(async (reason: SubmissionReason) => {
+    if (
+      !runnerState.payload ||
+      !attemptService ||
+      submissionInFlight.current
+    ) {
+      return;
+    }
+
+    submissionInFlight.current = true;
     setActionError(null);
     setSubmitting(true);
 
@@ -153,6 +170,11 @@ export default function QuizRunner(props: QuizRunnerProps) {
             : null;
 
       if (submitted) {
+        setSubmissionNotice(
+          reason === "time-expired"
+            ? "Time expired. Your answers were submitted automatically."
+            : null,
+        );
         setResult(submitted);
         setActiveAttempt(null);
         if (mode === "student") {
@@ -170,14 +192,39 @@ export default function QuizRunner(props: QuizRunnerProps) {
         error instanceof Error ? error.message : "Unable to submit quiz.",
       );
     } finally {
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
-  };
+  }, [
+    activeAttempt,
+    answerList,
+    attemptService,
+    courseId,
+    mode,
+    quizId,
+    runnerState.payload,
+  ]);
+
+  const handleTimerExpire = useCallback(() => {
+    void submit("time-expired");
+  }, [submit]);
+
+  const isRunning = mode === "preview" || activeAttempt !== null;
+  const timerStartedAt =
+    mode === "preview" ? previewStartedAt : (activeAttempt?.startedAt ?? null);
+  const timerState = useQuizTimer({
+    durationMinutes: runnerState.payload?.quiz.timeLimitMinutes ?? null,
+    startedAt: timerStartedAt,
+    running: isRunning && result === null,
+    onExpire: handleTimerExpire,
+  });
 
   const restartPreview = () => {
     setAnswers({});
     setResult(null);
     setActionError(null);
+    setSubmissionNotice(null);
+    setPreviewStartedAt(new Date().toISOString());
   };
 
   if (!currentUser) {
@@ -218,7 +265,6 @@ export default function QuizRunner(props: QuizRunnerProps) {
 
   const { quiz, questions, eligibility } = runnerState.payload;
   const visibleResult = result ?? runnerState.latestAttempt;
-  const isRunning = mode === "preview" || activeAttempt !== null;
 
   return (
     <section id="wd-quiz-runner" className="mx-auto max-w-4xl">
@@ -231,6 +277,12 @@ export default function QuizRunner(props: QuizRunnerProps) {
         <div className="mt-3 flex flex-wrap gap-4 text-sm text-neutral-700">
           <span>{questions.length} questions</span>
           <span>{quiz.timeLimitMinutes ?? "No"} minute limit</span>
+          {timerState.kind === "running" && (
+            <span role="timer">
+              Time remaining: {formatQuizTime(timerState.secondsRemaining)}
+            </span>
+          )}
+          {timerState.kind === "expired" && <span>Time expired</span>}
           {mode === "student" ? (
             <span>{eligibility.attemptsRemaining} attempts remaining</span>
           ) : (
@@ -243,6 +295,12 @@ export default function QuizRunner(props: QuizRunnerProps) {
       {actionError && (
         <div className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-red-800">
           {actionError}
+        </div>
+      )}
+
+      {submissionNotice && (
+        <div className="mb-4 rounded border border-blue-300 bg-blue-50 p-3 text-blue-900">
+          {submissionNotice}
         </div>
       )}
 
@@ -297,7 +355,7 @@ export default function QuizRunner(props: QuizRunnerProps) {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={submit}
+              onClick={() => void submit("manual")}
               disabled={submitting || (mode === "student" && !activeAttempt)}
               className="rounded bg-red-600 px-5 py-2 font-medium text-white disabled:bg-neutral-400"
             >
