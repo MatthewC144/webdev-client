@@ -4,26 +4,22 @@ import { FaFileAlt, FaTrash } from "react-icons/fa";
 import { useAssignmentsStore } from "../../../store/assignmentsStore";
 
 export default function AssignmentItem({
-  cid, aid, title, details,
+  cid, aid, title, details,onDelete,
 }: {
   cid: string;
   aid: string;
   title: string;
   details: string;
+  onDelete: () => Promise<void> | void;
 }) {
-  const deleteAssignment = useAssignmentsStore(
-    (state) => state.deleteAssignment,
+  const handleDelete = async () => {
+  const confirmed = window.confirm(
+    `Are you sure you want to delete ${title}?`,
   );
-
-  const handleDelete = () => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${title}?`,
-    );
-
-    if (confirmed) {
-      deleteAssignment(aid);
-    }
-  };
+  if (confirmed) {
+    await onDelete();
+  }
+};
   return (
     <li className="wd-assignment-list-item mb-3 flex gap-3 border border-neutral-300 border-l-[3px] border-l-green-600 bg-white p-3">
       <FaFileAlt className="mt-1 shrink-0 text-xl text-green-700" />

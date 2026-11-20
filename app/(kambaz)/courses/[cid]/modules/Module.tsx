@@ -2,7 +2,13 @@ import { useModulesStore, type CourseModule } from "../../../store/modulesStore"
 import Lesson from "./Lesson";
 import ModuleControlButtons from "./ModuleControlButtons";
 
-export default function Module({ module }: { module: CourseModule }) {
+export default function Module({
+  module,
+  onUpdateModule,
+}: {
+  module: CourseModule;
+  onUpdateModule: (module: CourseModule) => void;
+}) {
   const updateModule = useModulesStore((state) => state.updateModule);
   return (
     <li className="wd-module mb-5 overflow-hidden border border-neutral-400 p-0 text-xl">
@@ -17,7 +23,7 @@ export default function Module({ module }: { module: CourseModule }) {
               }
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
-                  updateModule({ ...module, editing: false });
+                  onUpdateModule({ ...module, editing: false });
                 }
               }}
             />
