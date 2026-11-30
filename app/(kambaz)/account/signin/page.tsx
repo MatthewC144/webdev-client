@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import * as db from "../../database";
+import { errorMessage } from "../../api/http";
 import { useAccountContext } from "../AccountContext";
+import * as accountClient from "../client";
 
 export default function Signin() {
   const [credentials, setCredentials] = useState({
@@ -13,16 +14,22 @@ export default function Signin() {
   });
   const { setCurrentUser } = useAccountContext();
   const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const signin = () => {
-    const user = db.users.find(
-      (u) =>
-        u.username === credentials.username &&
-        u.password === credentials.password,
-    );
-    if (!user) return;
-    setCurrentUser(user);
-    router.push("/dashboard");
+  const signin = async () => {
+    setError(null);
+    setPending(true);
+
+    try {
+      const user = await accountClient.signin(credentials);
+      setCurrentUser(user);
+      router.push("/dashboard");
+    } catch (requestError: unknown) {
+      setError(errorMessage(requestError, "Unable to sign in."));
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -50,12 +57,14 @@ export default function Signin() {
         />
         <button
           type="button"
-          onClick={signin}
+          onClick={() => void signin()}
+          disabled={pending}
           id="wd-signin-btn"
-          className="w-full rounded bg-red-600 py-2 text-center text-sm font-medium text-white hover:bg-red-700"
+          className="w-full rounded bg-red-600 py-2 text-center text-sm font-medium text-white hover:bg-red-700 disabled:bg-neutral-400"
         >
-          Sign in
+          {pending ? "Signing in…" : "Sign in"}
         </button>
+        {error && <p className="text-sm text-red-700">{error}</p>}
         <Link
           href="/account/signup"
           id="wd-signup-link"

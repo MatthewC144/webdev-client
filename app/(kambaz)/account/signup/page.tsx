@@ -3,30 +3,39 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { errorMessage } from "../../api/http";
 import { useAccountContext } from "../AccountContext";
+import * as accountClient from "../client";
 
 export default function Signup() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const { setCurrentUser } = useAccountContext();
   const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const signup = () => {
-    if (!username || !password) return;
-    setCurrentUser({
-      _id: crypto.randomUUID(),
-      username,
-      password,
-      firstName: "",
-      lastName: "",
-      email: "",
-      role: "STUDENT",
-      loginId: "",
-      section: "",
-      lastActivity: "",
-      totalActivity: "",
-    });
-    router.push("/account/profile");
+  const signup = async () => {
+    if (!username.trim() || !password) {
+      setError("Username and password are required.");
+      return;
+    }
+
+    setError(null);
+    setPending(true);
+
+    try {
+      const current = await accountClient.signup({
+        username: username.trim(),
+        password,
+      });
+      setCurrentUser(current);
+      router.push("/account/profile");
+    } catch (requestError: unknown) {
+      setError(errorMessage(requestError, "Unable to sign up."));
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -45,12 +54,18 @@ export default function Signup() {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
-      <button type="button" onClick={signup} id="wd-signup-btn">
-        Sign up
+      <button
+        type="button"
+        onClick={() => void signup()}
+        disabled={pending}
+        id="wd-signup-btn"
+      >
+        {pending ? "Signing up…" : "Sign up"}
       </button>{" "}
       <Link href="/account/signin" id="wd-signin-link">
         Sign in
       </Link>
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   );
 }

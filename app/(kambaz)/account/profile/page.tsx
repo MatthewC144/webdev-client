@@ -2,24 +2,64 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAccountContext, type User } from "../AccountContext";
+import { errorMessage } from "../../api/http";
+import { useAccountContext, type SessionUser } from "../AccountContext";
+import * as accountClient from "../client";
+
+type ProfileDraft = SessionUser & { password: string };
 
 export default function Profile() {
-  const [profile, setProfile] = useState<User | null>(null);
   const { currentUser, setCurrentUser } = useAccountContext();
+  const [profile, setProfile] = useState<ProfileDraft | null>(() =>
+    currentUser ? { ...currentUser, password: "" } : null,
+  );
   const router = useRouter();
+  const [pendingAction, setPendingAction] = useState<
+    "update" | "signout" | null
+  >(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!currentUser) {
       router.push("/account/signin");
-      return;
     }
-    setProfile(currentUser);
   }, [currentUser, router]);
 
-  const signout = () => {
-    setCurrentUser(null);
-    router.push("/account/signin");
+  const updateProfile = async () => {
+    if (!profile) return;
+    setError(null);
+    setPendingAction("update");
+
+    try {
+      const updated = await accountClient.updateProfile({
+        _id: profile._id,
+        username: profile.username,
+        password: profile.password || undefined,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        email: profile.email,
+      });
+      setCurrentUser(updated);
+      setProfile({ ...updated, password: "" });
+    } catch (requestError: unknown) {
+      setError(errorMessage(requestError, "Unable to update the profile."));
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const signout = async () => {
+    setError(null);
+    setPendingAction("signout");
+
+    try {
+      await accountClient.signout();
+      setCurrentUser(null);
+      router.push("/account/signin");
+    } catch (requestError: unknown) {
+      setError(errorMessage(requestError, "Unable to sign out."));
+      setPendingAction(null);
+    }
   };
 
   if (!profile) return null;
@@ -61,23 +101,35 @@ export default function Profile() {
         />
         <select
           id="wd-role"
+          disabled
           className="w-full rounded border border-neutral-300 p-2 text-sm focus:border-blue-500 focus:outline-none"
           value={profile.role}
-          onChange={(e) => setProfile({ ...profile, role: e.target.value })}
         >
           <option value="USER">User</option>
           <option value="ADMIN">Admin</option>
           <option value="FACULTY">Faculty</option>
           <option value="STUDENT">Student</option>
+          <option value="TA">TA</option>
         </select>
         <button
           type="button"
-          onClick={signout}
-          id="wd-signout-btn"
-          className="w-full rounded bg-red-600 py-2 text-center text-sm font-medium text-white hover:bg-red-700"
+          onClick={() => void updateProfile()}
+          disabled={pendingAction !== null}
+          id="wd-update-profile-btn"
+          className="w-full rounded bg-blue-600 py-2 text-center text-sm font-medium text-white hover:bg-blue-700 disabled:bg-neutral-400"
         >
-          Sign out
+          {pendingAction === "update" ? "Saving…" : "Save profile"}
         </button>
+        <button
+          type="button"
+          onClick={() => void signout()}
+          disabled={pendingAction !== null}
+          id="wd-signout-btn"
+          className="w-full rounded bg-red-600 py-2 text-center text-sm font-medium text-white hover:bg-red-700 disabled:bg-neutral-400"
+        >
+          {pendingAction === "signout" ? "Signing out…" : "Sign out"}
+        </button>
+        {error && <p className="text-sm text-red-700">{error}</p>}
       </div>
     </div>
   );

@@ -243,7 +243,11 @@ export default function QuizRunner(props: QuizRunnerProps) {
     );
   }
 
-  if (mode === "preview" && currentUser.role !== "FACULTY") {
+  if (
+    mode === "preview" &&
+    currentUser.role !== "FACULTY" &&
+    currentUser.role !== "ADMIN"
+  ) {
     return (
       <div className="rounded border border-yellow-300 bg-yellow-50 p-4 text-yellow-900">
         Faculty access is required to preview a quiz.

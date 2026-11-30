@@ -4,6 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import usersJson from "../database/users.json";
 
 export type User = (typeof usersJson)[number];
+export type SessionUser = Omit<User, "password"> & { dob?: string };
 
 export const emptyUser: User = {
   _id: "0",
@@ -20,8 +21,8 @@ export const emptyUser: User = {
 };
 
 type AccountContextValue = {
-  currentUser: User | null;
-  setCurrentUser: (user: User | null) => void;
+  currentUser: SessionUser | null;
+  setCurrentUser: (user: SessionUser | null) => void;
   users: User[];
   createUser: (user: User) => User;
   updateUser: (user: User) => void;
@@ -31,7 +32,7 @@ type AccountContextValue = {
 const AccountContext = createContext<AccountContextValue | null>(null);
 
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [users, setUsers] = useState<User[]>(usersJson);
 
   const createUser = (user: User) => {
