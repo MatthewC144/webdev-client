@@ -25,7 +25,11 @@ export default function QuestionRenderer({
               type="radio"
               name={question._id}
               value={choice._id}
-              checked={answer?.selectedChoiceId === choice._id}
+              checked={
+                answer !== undefined &&
+                "selectedChoiceId" in answer &&
+                answer.selectedChoiceId === choice._id
+              }
               onChange={() =>
                 onChange({
                   questionId: question._id,
@@ -46,7 +50,11 @@ export default function QuestionRenderer({
             <input
               type="radio"
               name={question._id}
-              checked={answer?.booleanAnswer === value}
+              checked={
+                answer !== undefined &&
+                "booleanAnswer" in answer &&
+                answer.booleanAnswer === value
+              }
               onChange={() =>
                 onChange({ questionId: question._id, booleanAnswer: value })
               }
@@ -60,7 +68,11 @@ export default function QuestionRenderer({
           <span className="sr-only">Answer for {question.title}</span>
           <input
             type="text"
-            value={answer?.textAnswer ?? ""}
+            value={
+              answer !== undefined && "textAnswer" in answer
+                ? answer.textAnswer
+                : ""
+            }
             onChange={(event) =>
               onChange({
                 questionId: question._id,

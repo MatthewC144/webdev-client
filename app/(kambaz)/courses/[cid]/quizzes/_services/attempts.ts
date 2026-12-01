@@ -1,259 +1,284 @@
-"use client";
-
-import {
-  mockAnswerKey,
-  mockQuestions,
-  mockQuiz,
-} from "../_mocks/quizDMockData";
+import { apiJson } from "../../../../api/http";
 import type {
   AttemptAnswer,
   AttemptService,
   QuizAttempt,
+  QuizChoice,
+  QuizEligibility,
   QuizQuestionResult,
   QuizRunnerQuestion,
-  StartAttemptInput,
+  QuizRunnerQuiz,
+  QuizTakePayload,
 } from "../_types";
 
-const STORAGE_KEY = "kambaz.quiz-d.mock-attempts";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
-const delay = (milliseconds = 150) =>
-  new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-
-const loadAttempts = (): QuizAttempt[] => {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (!stored) return [];
-
-  try {
-    return JSON.parse(stored) as QuizAttempt[];
-  } catch {
-    window.localStorage.removeItem(STORAGE_KEY);
-    return [];
-  }
+const invalidResponse = (resource: string): never => {
+  throw new Error(`The server returned an invalid ${resource}.`);
 };
 
-const saveAttempts = (attempts: QuizAttempt[]) => {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(attempts));
+const readString = (
+  value: Record<string, unknown>,
+  field: string,
+  resource: string,
+) => {
+  const candidate = value[field];
+  return typeof candidate === "string"
+    ? candidate
+    : invalidResponse(resource);
 };
 
-const questionsForQuiz = (quizId: string): QuizRunnerQuestion[] =>
-  mockQuestions.map((question) => ({ ...question, quizId }));
-
-const possiblePointsForQuiz = (quizId: string) =>
-  questionsForQuiz(quizId).reduce((sum, question) => sum + question.points, 0);
-
-const normalizeText = (value: string | undefined) =>
-  value?.trim().toLocaleLowerCase() ?? "";
-
-const answersMatch = (answer: AttemptAnswer | undefined, expected: AttemptAnswer) => {
-  if (!answer) return false;
-  if (expected.selectedChoiceId !== undefined) {
-    return answer.selectedChoiceId === expected.selectedChoiceId;
-  }
-  if (expected.booleanAnswer !== undefined) {
-    return answer.booleanAnswer === expected.booleanAnswer;
-  }
-  return normalizeText(answer.textAnswer) === normalizeText(expected.textAnswer);
+const readNullableString = (
+  value: Record<string, unknown>,
+  field: string,
+  resource: string,
+) => {
+  const candidate = value[field];
+  return candidate === null || typeof candidate === "string"
+    ? candidate
+    : invalidResponse(resource);
 };
 
-const gradeMockAnswers = (
-  quizId: string,
-  answers: AttemptAnswer[],
-): QuizQuestionResult[] =>
-  questionsForQuiz(quizId).map((question) => {
-    const answer = answers.find((item) => item.questionId === question._id);
-    const expected = mockAnswerKey[question._id];
-    const correct = expected ? answersMatch(answer, expected) : false;
+const readBoolean = (
+  value: Record<string, unknown>,
+  field: string,
+  resource: string,
+) => {
+  const candidate = value[field];
+  return typeof candidate === "boolean"
+    ? candidate
+    : invalidResponse(resource);
+};
 
-    return {
-      questionId: question._id,
-      correct,
-      awardedPoints: correct ? question.points : 0,
-      possiblePoints: question.points,
-      answer: answer ?? null,
-      correctAnswer: mockQuiz.showCorrectAnswers ? expected : undefined,
-    };
-  });
+const readNumber = (
+  value: Record<string, unknown>,
+  field: string,
+  resource: string,
+) => {
+  const candidate = value[field];
+  return typeof candidate === "number" && Number.isFinite(candidate)
+    ? candidate
+    : invalidResponse(resource);
+};
 
-export const createAttemptService = (studentId: string): AttemptService => {
-  const getTakeQuiz: AttemptService["getTakeQuiz"] = async (
-    courseId,
-    quizId,
-  ) => {
-    await delay();
-    const studentAttempts = loadAttempts().filter(
-      (attempt) =>
-        attempt.quizId === quizId && attempt.studentId === studentId,
-    );
-    const submittedAttempts = studentAttempts.filter(
-      (attempt) => attempt.status === "SUBMITTED",
-    );
-    const activeAttempt = studentAttempts.find(
-      (attempt) => attempt.status === "IN_PROGRESS",
-    );
-    const attemptsUsed = submittedAttempts.length;
-    const attemptsRemaining = Math.max(mockQuiz.maxAttempts - attemptsUsed, 0);
+const readNullableNumber = (
+  value: Record<string, unknown>,
+  field: string,
+  resource: string,
+) => {
+  const candidate = value[field];
+  return candidate === null ||
+    (typeof candidate === "number" && Number.isFinite(candidate))
+    ? candidate
+    : invalidResponse(resource);
+};
 
-    return {
-      quiz: { ...mockQuiz, _id: quizId, courseId },
-      questions: questionsForQuiz(quizId),
-      eligibility: {
-        canStart: attemptsRemaining > 0,
-        reason: attemptsRemaining > 0 ? null : "No attempts remaining.",
-        attemptsUsed,
-        attemptsRemaining,
-      },
-      activeAttempt: activeAttempt ?? null,
-    };
-  };
-
-  const startAttempt: AttemptService["startAttempt"] = async ({
-    quizId,
-  }: StartAttemptInput) => {
-    await delay();
-    const attempts = loadAttempts();
-    const studentAttempts = attempts.filter(
-      (attempt) =>
-        attempt.quizId === quizId && attempt.studentId === studentId,
-    );
-    const submittedAttempts = studentAttempts.filter(
-      (attempt) => attempt.status === "SUBMITTED",
-    );
-
-    if (submittedAttempts.length >= mockQuiz.maxAttempts) {
-      throw new Error("No attempts remaining.");
-    }
-
-    const existingAttempt = studentAttempts.find(
-      (attempt) => attempt.status === "IN_PROGRESS",
-    );
-    if (existingAttempt) return existingAttempt;
-
-    const attempt: QuizAttempt = {
-      _id: crypto.randomUUID(),
-      quizId,
-      studentId,
-      attemptNumber: submittedAttempts.length + 1,
-      status: "IN_PROGRESS",
-      startedAt: new Date().toISOString(),
-      submittedAt: null,
-      answers: [],
-      score: null,
-      possiblePoints: possiblePointsForQuiz(quizId),
-      questionResults: [],
-    };
-
-    saveAttempts([...attempts, attempt]);
-    return attempt;
-  };
-
-  const saveAttemptAnswers: AttemptService["saveAttemptAnswers"] = async (
-    attemptId,
-    answers,
-  ) => {
-    const attempts = loadAttempts();
-    const attemptIndex = attempts.findIndex(
-      (attempt) =>
-        attempt._id === attemptId && attempt.studentId === studentId,
-    );
-    const attempt = attempts[attemptIndex];
-
-    if (!attempt) throw new Error("Attempt not found.");
-    if (attempt.status !== "IN_PROGRESS") {
-      throw new Error("Submitted answers cannot be changed.");
-    }
-
-    const updatedAttempt = { ...attempt, answers };
-    attempts[attemptIndex] = updatedAttempt;
-    saveAttempts(attempts);
-    return updatedAttempt;
-  };
-
-  const submitAttempt: AttemptService["submitAttempt"] = async (
-    attemptId,
-    answers,
-  ) => {
-    await delay();
-    const attempts = loadAttempts();
-    const attemptIndex = attempts.findIndex(
-      (attempt) =>
-        attempt._id === attemptId && attempt.studentId === studentId,
-    );
-    const attempt = attempts[attemptIndex];
-
-    if (!attempt) throw new Error("Attempt not found.");
-    if (attempt.status !== "IN_PROGRESS") {
-      throw new Error("This attempt has already been submitted.");
-    }
-
-    // Temporary mock grading only. Production submission must call C's
-    // server-side grading service and persist the returned result in the DB.
-    const questionResults = gradeMockAnswers(attempt.quizId, answers);
-    const submittedAttempt: QuizAttempt = {
-      ...attempt,
-      status: "SUBMITTED",
-      submittedAt: new Date().toISOString(),
-      answers,
-      score: questionResults.reduce(
-        (sum, result) => sum + result.awardedPoints,
-        0,
-      ),
-      questionResults,
-    };
-
-    attempts[attemptIndex] = submittedAttempt;
-    saveAttempts(attempts);
-    return submittedAttempt;
-  };
-
-  const getLatestAttempt: AttemptService["getLatestAttempt"] = async (
-    quizId,
-  ) => {
-    await delay();
-    const attempts = loadAttempts()
-      .filter(
-        (attempt) =>
-          attempt.quizId === quizId &&
-          attempt.studentId === studentId &&
-          attempt.status === "SUBMITTED",
-      )
-      .sort((a, b) =>
-        (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""),
-      );
-
-    return attempts[0] ?? null;
-  };
-
-  const previewQuiz: AttemptService["previewQuiz"] = async (
-    quizId,
-    answers,
-  ) => {
-    await delay();
-    const questionResults = gradeMockAnswers(quizId, answers);
-
-    return {
-      _id: `preview-${crypto.randomUUID()}`,
-      quizId,
-      studentId: "FACULTY_PREVIEW",
-      attemptNumber: 0,
-      status: "SUBMITTED",
-      startedAt: new Date().toISOString(),
-      submittedAt: new Date().toISOString(),
-      answers,
-      score: questionResults.reduce(
-        (sum, result) => sum + result.awardedPoints,
-        0,
-      ),
-      possiblePoints: possiblePointsForQuiz(quizId),
-      questionResults,
-    };
-  };
+const parseQuiz = (payload: unknown): QuizRunnerQuiz => {
+  const resource = "quiz";
+  if (!isRecord(payload)) return invalidResponse(resource);
 
   return {
-    getTakeQuiz,
-    startAttempt,
-    saveAttemptAnswers,
-    submitAttempt,
-    getLatestAttempt,
-    previewQuiz,
+    _id: readString(payload, "_id", resource),
+    courseId: readString(payload, "courseId", resource),
+    title: readString(payload, "title", resource),
+    description: readString(payload, "description", resource),
+    published: readBoolean(payload, "published", resource),
+    availableFrom: readNullableString(payload, "availableFrom", resource),
+    availableUntil: readNullableString(payload, "availableUntil", resource),
+    dueAt: readNullableString(payload, "dueAt", resource),
+    timeLimitMinutes: readNullableNumber(payload, "timeLimitMinutes", resource),
+    multipleAttempts: readBoolean(payload, "multipleAttempts", resource),
+    maxAttempts: readNumber(payload, "maxAttempts", resource),
+    shuffleAnswers: readBoolean(payload, "shuffleAnswers", resource),
+    oneQuestionAtATime: readBoolean(payload, "oneQuestionAtATime", resource),
+    lockQuestionsAfterAnswering: readBoolean(
+      payload,
+      "lockQuestionsAfterAnswering",
+      resource,
+    ),
+    accessCodeRequired: readBoolean(payload, "accessCodeRequired", resource),
+    showCorrectAnswers: readBoolean(payload, "showCorrectAnswers", resource),
   };
 };
+
+const parseChoice = (payload: unknown): QuizChoice => {
+  const resource = "quiz choice";
+  if (!isRecord(payload)) return invalidResponse(resource);
+  return {
+    _id: readString(payload, "_id", resource),
+    text: readString(payload, "text", resource),
+  };
+};
+
+const parseQuestion = (payload: unknown): QuizRunnerQuestion => {
+  const resource = "quiz question";
+  if (!isRecord(payload)) return invalidResponse(resource);
+
+  const base = {
+    _id: readString(payload, "_id", resource),
+    quizId: readString(payload, "quizId", resource),
+    title: readString(payload, "title", resource),
+    prompt: readString(payload, "prompt", resource),
+    points: readNumber(payload, "points", resource),
+  };
+
+  switch (payload.type) {
+    case "MULTIPLE_CHOICE": {
+      if (!Array.isArray(payload.choices)) return invalidResponse(resource);
+      return {
+        ...base,
+        type: payload.type,
+        choices: payload.choices.map(parseChoice),
+      };
+    }
+    case "TRUE_FALSE":
+    case "FILL_IN_BLANK":
+      return { ...base, type: payload.type };
+    default:
+      return invalidResponse(resource);
+  }
+};
+
+const parseAnswer = (payload: unknown): AttemptAnswer => {
+  const resource = "quiz answer";
+  if (!isRecord(payload)) return invalidResponse(resource);
+  const questionId = readString(payload, "questionId", resource);
+
+  if (typeof payload.selectedChoiceId === "string") {
+    return { questionId, selectedChoiceId: payload.selectedChoiceId };
+  }
+  if (typeof payload.booleanAnswer === "boolean") {
+    return { questionId, booleanAnswer: payload.booleanAnswer };
+  }
+  if (typeof payload.textAnswer === "string") {
+    return { questionId, textAnswer: payload.textAnswer };
+  }
+  return invalidResponse(resource);
+};
+
+const parseQuestionResult = (payload: unknown): QuizQuestionResult => {
+  const resource = "quiz question result";
+  if (!isRecord(payload)) return invalidResponse(resource);
+
+  const answer = payload.answer;
+  const correctAnswer = payload.correctAnswer;
+  return {
+    questionId: readString(payload, "questionId", resource),
+    correct: readBoolean(payload, "correct", resource),
+    awardedPoints: readNumber(payload, "awardedPoints", resource),
+    possiblePoints: readNumber(payload, "possiblePoints", resource),
+    answer: answer === null ? null : parseAnswer(answer),
+    ...(correctAnswer === undefined
+      ? {}
+      : { correctAnswer: parseAnswer(correctAnswer) }),
+  };
+};
+
+const parseAttempt = (payload: unknown): QuizAttempt => {
+  const resource = "quiz attempt";
+  if (!isRecord(payload)) return invalidResponse(resource);
+  if (
+    payload.status !== "IN_PROGRESS" &&
+    payload.status !== "SUBMITTED" &&
+    payload.status !== "EXPIRED"
+  ) {
+    return invalidResponse(resource);
+  }
+  if (!Array.isArray(payload.answers) || !Array.isArray(payload.questionResults)) {
+    return invalidResponse(resource);
+  }
+
+  return {
+    _id: readString(payload, "_id", resource),
+    quizId: readString(payload, "quizId", resource),
+    studentId: readString(payload, "studentId", resource),
+    attemptNumber: readNumber(payload, "attemptNumber", resource),
+    status: payload.status,
+    startedAt: readString(payload, "startedAt", resource),
+    submittedAt: readNullableString(payload, "submittedAt", resource),
+    answers: payload.answers.map(parseAnswer),
+    score: readNullableNumber(payload, "score", resource),
+    possiblePoints: readNumber(payload, "possiblePoints", resource),
+    questionResults: payload.questionResults.map(parseQuestionResult),
+  };
+};
+
+const parseEligibility = (payload: unknown): QuizEligibility => {
+  const resource = "quiz eligibility";
+  if (!isRecord(payload)) return invalidResponse(resource);
+  return {
+    canStart: readBoolean(payload, "canStart", resource),
+    reason: readNullableString(payload, "reason", resource),
+    attemptsUsed: readNumber(payload, "attemptsUsed", resource),
+    attemptsRemaining: readNumber(payload, "attemptsRemaining", resource),
+  };
+};
+
+const parseTakePayload = (payload: unknown): QuizTakePayload => {
+  const resource = "take quiz response";
+  if (!isRecord(payload) || !Array.isArray(payload.questions)) {
+    return invalidResponse(resource);
+  }
+  return {
+    quiz: parseQuiz(payload.quiz),
+    questions: payload.questions.map(parseQuestion),
+    eligibility: parseEligibility(payload.eligibility),
+    activeAttempt:
+      payload.activeAttempt === null ? null : parseAttempt(payload.activeAttempt),
+  };
+};
+
+const encodePath = (value: string) => encodeURIComponent(value);
+const jsonRequest = (method: "POST" | "PUT", body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+});
+
+export const createAttemptService = (): AttemptService => ({
+  getTakeQuiz: async (courseId, quizId) =>
+    parseTakePayload(
+      await apiJson(
+        `/courses/${encodePath(courseId)}/quizzes/${encodePath(quizId)}/take`,
+      ),
+    ),
+
+  startAttempt: async ({ courseId, quizId, accessCode }) =>
+    parseAttempt(
+      await apiJson(
+        `/courses/${encodePath(courseId)}/quizzes/${encodePath(quizId)}/attempts`,
+        jsonRequest("POST", accessCode === undefined ? {} : { accessCode }),
+      ),
+    ),
+
+  saveAttemptAnswers: async (attemptId, answers) =>
+    parseAttempt(
+      await apiJson(
+        `/quiz-attempts/${encodePath(attemptId)}/answers`,
+        jsonRequest("PUT", { answers }),
+      ),
+    ),
+
+  submitAttempt: async (attemptId, answers) =>
+    parseAttempt(
+      await apiJson(
+        `/quiz-attempts/${encodePath(attemptId)}/submit`,
+        jsonRequest("POST", { answers }),
+      ),
+    ),
+
+  getLatestAttempt: async (quizId) => {
+    const payload = await apiJson(
+      `/quizzes/${encodePath(quizId)}/attempts/latest`,
+    );
+    return payload === null ? null : parseAttempt(payload);
+  },
+
+  previewQuiz: async (quizId, answers) =>
+    parseAttempt(
+      await apiJson(
+        `/quizzes/${encodePath(quizId)}/preview`,
+        jsonRequest("POST", { answers }),
+      ),
+    ),
+});

@@ -37,12 +37,10 @@ export type QuizRunnerQuestion = {
   choices?: QuizChoice[];
 };
 
-export type AttemptAnswer = {
-  questionId: string;
-  selectedChoiceId?: string;
-  booleanAnswer?: boolean;
-  textAnswer?: string;
-};
+export type AttemptAnswer =
+  | { questionId: string; selectedChoiceId: string }
+  | { questionId: string; booleanAnswer: boolean }
+  | { questionId: string; textAnswer: string };
 
 export type QuizAttemptStatus = "IN_PROGRESS" | "SUBMITTED" | "EXPIRED";
 

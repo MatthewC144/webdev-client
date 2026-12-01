@@ -46,7 +46,7 @@ export default function QuizRunner(props: QuizRunnerProps) {
   const { courseId, quizId, mode } = props;
   const { currentUser } = useAccountContext();
   const attemptService = useMemo(
-    () => (currentUser ? createAttemptService(currentUser._id) : null),
+    () => (currentUser ? createAttemptService() : null),
     [currentUser],
   );
   const [runnerState, setRunnerState] = useState(initialState);
@@ -56,6 +56,7 @@ export default function QuizRunner(props: QuizRunnerProps) {
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [submissionNotice, setSubmissionNotice] = useState<string | null>(null);
+  const [accessCode, setAccessCode] = useState("");
   const [previewStartedAt, setPreviewStartedAt] = useState(() =>
     new Date().toISOString(),
   );
@@ -133,7 +134,13 @@ export default function QuizRunner(props: QuizRunnerProps) {
     setSubmissionNotice(null);
 
     try {
-      const attempt = await attemptService.startAttempt({ courseId, quizId });
+      const attempt = await attemptService.startAttempt({
+        courseId,
+        quizId,
+        ...(runnerState.payload?.quiz.accessCodeRequired
+          ? { accessCode }
+          : {}),
+      });
       setActiveAttempt(attempt);
       setResult(null);
       setAnswers(
@@ -316,10 +323,27 @@ export default function QuizRunner(props: QuizRunnerProps) {
               {visibleResult.possiblePoints}
             </p>
           )}
+          {quiz.accessCodeRequired && (
+            <label className="mb-3 block max-w-sm">
+              <span className="mb-1 block text-sm font-medium">
+                Access code
+              </span>
+              <input
+                type="password"
+                value={accessCode}
+                onChange={(event) => setAccessCode(event.target.value)}
+                autoComplete="off"
+                className="w-full rounded border border-neutral-300 px-3 py-2 focus:border-red-600 focus:outline-none"
+              />
+            </label>
+          )}
           <button
             type="button"
             onClick={start}
-            disabled={!eligibility.canStart}
+            disabled={
+              !eligibility.canStart ||
+              (quiz.accessCodeRequired && accessCode.trim() === "")
+            }
             className="rounded bg-red-600 px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:bg-neutral-400"
           >
             Take Quiz
