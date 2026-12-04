@@ -42,6 +42,9 @@ export default function Labs() {
           <Link href="/labs/lab5">Lab 5: Express REST APIs</Link>
         </li>
         <li>
+          <Link href="/labs/lab6">Lab 6: MongoDB and Mongoose</Link>
+        </li>
+        <li>
           <Link href="/">Kambaz</Link>
         </li>
       </ul>

@@ -4,9 +4,11 @@ import ModuleControlButtons from "./ModuleControlButtons";
 
 export default function Module({
   module,
+  onRemoveModule,
   onUpdateModule,
 }: {
   module: CourseModule;
+  onRemoveModule: (moduleId: string) => void;
   onUpdateModule: (module: CourseModule) => void;
 }) {
   const updateModule = useModulesStore((state) => state.updateModule);
@@ -31,7 +33,10 @@ export default function Module({
             module.name
           )}
         </span>
-        <ModuleControlButtons moduleId={module._id} />
+        <ModuleControlButtons
+          moduleId={module._id}
+          onRemoveModule={onRemoveModule}
+        />
       </div>
       <ul className="wd-lessons m-0 list-none p-0">
         {module.lessons?.map((lesson) => (

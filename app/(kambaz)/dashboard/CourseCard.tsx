@@ -1,41 +1,37 @@
 import Link from "next/link";
 import Image from "next/image";
-import type { Course } from "../store/coursesStore";
-import { useEnrollmentsStore } from "../store/enrollmentsStore";
+import * as coursesClient from "../courses/client";
 import { useAccountContext } from "../account/AccountContext";
-import * as client from "../courses/client";
+import type { Course } from "../store/coursesStore";
 
 export default function CourseCard({
   course,
+  enrolledIds,
+  onChange,
   onEdit,
   onDelete,
 }: {
   course: Course;
+  enrolledIds: string[];
+  onChange: () => Promise<void>;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const { currentUser } = useAccountContext();
-  const enrollments = useEnrollmentsStore((state) => state.enrollments);
-  const enroll = useEnrollmentsStore((state) => state.enroll);
-  const unenroll = useEnrollmentsStore((state) => state.unenroll);
   const enrolled = currentUser
-    ? enrollments.some(
-        (enrollment) =>
-          enrollment.user === currentUser._id &&
-          enrollment.course === course._id,
-      )
+    ? enrolledIds.includes(course._id)
     : null;
 
-  const toggleEnrollment = async () => {
-    if (!currentUser) return;
-    if (enrolled) {
+  const onEnroll = async () => {
+    if (!currentUser || enrolled) return;
+    await coursesClient.enrollIntoCourse(currentUser._id, course._id);
+    await onChange();
+  };
 
-      await client.unenrollFromCourse(currentUser._id, course._id);
-      unenroll(currentUser._id, course._id);
-    } else {
-      await client.enrollIntoCourse(currentUser._id, course._id);
-    }
-    enroll(currentUser._id, course._id);
+  const onUnenroll = async () => {
+    if (!currentUser || !enrolled) return;
+    await coursesClient.unenrollFromCourse(currentUser._id, course._id);
+    await onChange();
   };
 
   return (
@@ -95,7 +91,11 @@ export default function CourseCard({
               }`}
               onClick={(event) => {
                 event.preventDefault();
-                toggleEnrollment();
+                if (enrolled) {
+                  onUnenroll();
+                } else {
+                  onEnroll();
+                }
               }}
             >
               {enrolled ? "Unenroll" : "Enroll"}

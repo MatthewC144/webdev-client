@@ -24,7 +24,12 @@ export default function AssignmentEditor() {
     storedAssignment?.course === cid ? storedAssignment : undefined;
   const [assignment, setAssignment] = useState<Assignment>(() =>
     initialAssignment
-      ? { ...initialAssignment }
+      ? {
+        ...initialAssignment,
+        due: initialAssignment.due.slice(0, 10),
+        available: initialAssignment.available.slice(0, 10),
+        availableUntil: initialAssignment.availableUntil?.slice(0, 10),
+      }
       : {
         _id: "",
         title: "",

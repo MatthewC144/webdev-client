@@ -16,16 +16,17 @@ export default function Modules() {
   const [moduleName, setModuleName] = useState("");
   const modules = useModulesStore((state) => state.modules);
   const courseModules = modules.filter((module) => module.course === cid);
-const setModules = useModulesStore((state) => state.setModules);
-const addModule = useModulesStore((state) => state.addModule);
-const deleteModule = useModulesStore((state) => state.deleteModule);
-const updateModule = useModulesStore((state) => state.updateModule);
-useEffect(() => {
+  const setModules = useModulesStore((state) => state.setModules);
+  const addModule = useModulesStore((state) => state.addModule);
+  const deleteModule = useModulesStore((state) => state.deleteModule);
+  const updateModule = useModulesStore((state) => state.updateModule);
+
+  useEffect(() => {
     const load = async () => {
       setModules(await client.findModulesForCourse(courseId));
     };
     load();
-  }, [courseId]);
+  }, [courseId, setModules]);
 
   const onAddModule = async () => {
     const created = await client.createModuleForCourse(courseId, {
@@ -35,13 +36,13 @@ useEffect(() => {
   };
 
   const onRemoveModule = async (moduleId: string) => {
-  await client.deleteModule(moduleId);
-  deleteModule(moduleId);
-};
-const onUpdateModule = async (module: CourseModule) => {
-  const saved = await client.updateModule(module);
-  updateModule(saved);
-};
+    await client.deleteModule(moduleId);
+    deleteModule(moduleId);
+  };
+  const onUpdateModule = async (module: CourseModule) => {
+    await client.updateModule(module);
+    updateModule(module);
+  };
   return (
     <div>
       <ModulesControls
@@ -54,6 +55,7 @@ const onUpdateModule = async (module: CourseModule) => {
           <Module
             key={module._id}
             module={module}
+            onRemoveModule={onRemoveModule}
             onUpdateModule={onUpdateModule}
           />
         ))}
